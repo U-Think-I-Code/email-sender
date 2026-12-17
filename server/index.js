@@ -7,6 +7,25 @@ const fs = require('fs');
 const path = require('path');
 require('dotenv').config();
 
+// Pre-load inline images as base64 for inline embedding in emails
+const logoPath = path.join(__dirname, '..', 'src', 'assets', 'edulogo.png');
+let logoBase64 = '';
+let logoMime = 'image/png';
+try {
+    logoBase64 = fs.readFileSync(logoPath).toString('base64');
+} catch (e) {
+    console.warn('Logo not found at', logoPath, '- images will not be embedded');
+}
+
+const bannerPath = path.join(__dirname, '..', 'src', 'assets', 'manchester-banner.jpg');
+let bannerBase64 = '';
+let bannerMime = 'image/jpeg';
+try {
+    bannerBase64 = fs.readFileSync(bannerPath).toString('base64');
+} catch (e) {
+    console.warn('Banner not found at', bannerPath, '- banner image will not be embedded');
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -27,7 +46,7 @@ app.get('/api/status', (req, res) => {
 });
 
 app.post('/api/send', upload.fields([{ name: 'csv', maxCount: 1 }, { name: 'attachments' }]), async (req, res) => {
-    const { subject, template, smtpHost, smtpPort, smtpUser, smtpPass } = req.body;
+    const { subject, template, smtpHost, smtpPort, smtpUser, smtpPass, fromName } = req.body;
     
     if (!req.files || !req.files.csv || req.files.csv.length === 0) {
         return res.status(400).json({ error: 'CSV file is required' });
@@ -118,23 +137,35 @@ app.post('/api/send', upload.fields([{ name: 'csv', maxCount: 1 }, { name: 'atta
                 }
 
                 // Replace placeholders (template is already HTML from ReactQuill)
-                const htmlBody = template
+                // Also replace CID image references with inline base64 for compatibility
+                let htmlBody = template
                     .replace(/{{name}}/gi, name)
                     .replace(/{{first_name}}/gi, name)
                     .replace(/{{full_name}}/gi, name)
-                    .replace(/{{email}}/gi, email);
+                    .replace(/{{email}}/gi, email)
+                    .replace(/{{sender_email}}/gi, smtpUser);
+
+                // Replace cid:edusionlogo and cid:manchesterbanner with public HTTPS CDN URLs
+                // Gmail strips data:base64 URIs, so public HTTPS URLs are required for images to render
+                const LOGO_URL = 'https://cdn.jsdelivr.net/gh/U-Think-I-Code/email-sender@main/src/assets/edulogo.png';
+                const BANNER_URL = 'https://cdn.jsdelivr.net/gh/U-Think-I-Code/email-sender@main/src/assets/manchester-banner.jpg';
+
+                htmlBody = htmlBody
+                    .replace(/src="cid:edusionlogo"/gi, `src="${LOGO_URL}"`)
+                    .replace(/src="cid:manchesterbanner"/gi, `src="${BANNER_URL}"`);
 
                 try {
+                    const displayName = fromName || smtpUser.split('@')[0];
                     await transporter.sendMail({
-                        from: `HNtrix Limited <${smtpUser}>`,
+                        from: `${displayName} <${smtpUser}>`,
                         to: email,
                         subject: subject,
                         html: htmlBody,
-                        attachments: mailAttachments,
+                        attachments: mailAttachments, // NO inline logo attachment — base64 only
                         headers: {
                             'List-Unsubscribe': `<mailto:${smtpUser}?subject=unsubscribe>`,
                             'Precedence': 'bulk',
-                            'X-Mailer': 'HNtrix Mailer 1.0',
+                            'X-Mailer': 'NodeMailer 1.0',
                         }
                     });
                     status.sent++;

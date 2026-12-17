@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { Mail, Upload, Send, X, CheckCircle, AlertCircle, Play, Square, Loader2, Settings, Paperclip } from 'lucide-react';
 import logoSrc from './assets/edulogo.png';
+import manchesterBannerSrc from './assets/manchester-banner.jpg';
 
 const API_BASE = 'http://localhost:5000/api';
 
@@ -10,7 +11,11 @@ const RichEditor = ({ value, onChange }) => {
   const [showHtml, setShowHtml] = useState(false);
 
   // Replace CID with local URL for rendering, and vice-versa for saving
-  const displayValue = value ? value.replace(/src="cid:edusionlogo"/g, `src="${logoSrc}"`) : '';
+  const displayValue = value
+    ? value
+        .replace(/src="cid:edusionlogo"/g, `src="${logoSrc}"`)
+        .replace(/src="cid:manchesterbanner"/g, `src="${manchesterBannerSrc}"`)
+    : '';
 
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== displayValue) {
@@ -27,7 +32,9 @@ const RichEditor = ({ value, onChange }) => {
   const handleInput = () => {
     if (editorRef.current) {
       // Browser prepends http://localhost to relative src in contentEditable, so we must replace the entire src attribute
-      const savedContent = editorRef.current.innerHTML.replace(/src="[^"]*edulogo\.png"/g, 'src="cid:edusionlogo"');
+      const savedContent = editorRef.current.innerHTML
+        .replace(/src="[^"]*edulogo\.png"/g, 'src="cid:edusionlogo"')
+        .replace(/src="[^"]*manchester-banner\.jpg"/g, 'src="cid:manchesterbanner"');
       onChange(savedContent);
     }
   };
@@ -80,7 +87,8 @@ function App() {
     host: 'smtp.gmail.com',
     port: '465',
     user: '',
-    pass: ''
+    pass: '',
+    fromName: ''
   });
   
   const [campaign, setCampaign] = useState({
@@ -142,6 +150,7 @@ function App() {
     formData.append('smtpPort', smtp.port);
     formData.append('smtpUser', smtp.user);
     formData.append('smtpPass', smtp.pass);
+    formData.append('fromName', smtp.fromName);
 
     try {
       await axios.post(`${API_BASE}/send`, formData);
@@ -197,6 +206,10 @@ function App() {
             <div className="form-group">
               <label>App Password</label>
               <input type="password" value={smtp.pass} onChange={e => setSmtp({...smtp, pass: e.target.value})} placeholder="••••••••••••" />
+            </div>
+            <div className="form-group">
+              <label>From Name (Sender ka naam — jo inbox mein dikhega)</label>
+              <input type="text" value={smtp.fromName} onChange={e => setSmtp({...smtp, fromName: e.target.value})} placeholder="e.g. HNtrix Limited" />
             </div>
           </div>
 
